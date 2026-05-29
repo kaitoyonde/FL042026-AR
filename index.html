@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#120e0c">
+  <title>Cute Chicken AR Tracker</title>
+  <meta name="description" content="A premium WebAR app that tracks the drawing sheet and brings a 3D animated chicken to life on top of it.">
+  
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+
+  <!-- A-Frame and MindAR Libraries -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  
+  <!-- A-Frame Extras for GLTF Animations -->
+  <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v7.0.0/dist/aframe-extras.min.js"></script>
+
+  <!-- Main Application Logic (Deffered to ensure DOM is ready) -->
+  <script src="app.js" defer></script>
+</head>
+<body>
+
+  <!-- Loading screen overlay (shown while A-Frame loading assets) -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-spinner">
+      <div class="loading-spinner-ring"></div>
+      <div class="loading-egg">🥚</div>
+    </div>
+    <div id="loading-text-el" class="loading-text">Loading Assets...</div>
+    <div class="loading-progress">
+      <div id="loading-bar" class="loading-bar"></div>
+    </div>
+  </div>
+
+  <!-- Welcome Landing Screen (explaining camera permission and scanning targets) -->
+  <div id="welcome-screen" class="screen">
+    <div class="welcome-header">
+      <h1 class="welcome-logo"><span>🐣</span> CHICKY AR</h1>
+      <p class="welcome-tagline">Bring your drawings to life!</p>
+    </div>
+
+    <div class="welcome-preview-card">
+      <img src="target/original.png" alt="Drawing Sheet target" class="sheet-thumbnail">
+      <p class="preview-desc">Point your camera at the drawing sheet to view the animated 3D chicken in AR.</p>
+    </div>
+
+    <button id="start-btn" class="btn-primary interactive">
+      <span>🚀</span> Start AR Scanner
+    </button>
+  </div>
+
+  <!-- HUD Interface UI Overlays (visible during camera scanning/tracking) -->
+  <div class="app-overlay">
+    
+    <!-- Top HUD Bar -->
+    <header id="hud-header" class="hud-header">
+      <div class="hud-status-badge">
+        <div id="status-dot" class="status-dot"></div>
+        <span id="status-text">SCANNING</span>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button id="lock-btn" class="hud-btn interactive" title="Lock in Room" disabled>🔒</button>
+        <button id="help-btn" class="hud-btn interactive" title="Help">❓</button>
+      </div>
+    </header>
+
+    <!-- Center Scanning Target Guides -->
+    <div id="scanning-container" class="scanning-container">
+      <div class="scanning-reticle">
+        <div class="scanning-corner-top-left"></div>
+        <div class="scanning-corner-top-right"></div>
+        <div class="scanning-corner-bottom-left"></div>
+        <div class="scanning-corner-bottom-right"></div>
+        <div class="scanning-line"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Controls Panel Overlay (Simplified Status Footer) -->
+    <footer id="hud-footer" class="hud-footer" style="display: flex; justify-content: center;">
+      <div class="control-panel interactive" style="align-items: center; justify-content: center; padding: 12px 24px; max-width: 280px; border-radius: 50px; flex-direction: row; gap: 8px;">
+        <div class="model-info-block">
+          <div class="model-icon">🐣</div>
+          <div class="model-details">
+            <span class="model-name">Little Chicken</span>
+            <span id="chicken-status" class="model-status-text">Ready</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Target Help Modal showing full drawing_sheet.png in case the user needs reference -->
+  <div id="help-modal" class="modal">
+    <div class="modal-content interactive">
+      <h3 class="modal-title">AR Scanning Target</h3>
+      <img src="target/original.png" alt="AR target helper" class="modal-image">
+      <p class="modal-text">Point your camera at this image to bring the chicken to life. Keep the paper flat and well-lit.</p>
+      <button id="close-help-btn" class="btn-secondary">Got It!</button>
+    </div>
+  </div>
+
+  <!-- A-Frame VR Scene with MindAR Integration -->
+  <!-- We disable autoStart to avoid asking for camera permission until they press 'Start AR' -->
+  <a-scene 
+    mindar-image="imageTargetSrc: target/original.mind; autoStart: false; filterMinCF: 0.0001; filterBeta: 0.001;" 
+    color-space="sRGB" 
+    renderer="colorManagement: true, physicallyCorrectLights: true" 
+    vr-mode-ui="enabled: false" 
+    device-orientation-permission-ui="enabled: false">
+    
+    <a-assets>
+      <!-- GLB 3D Chicken Asset Declared -->
+      <a-asset-item id="chickenModel" src="models/chicken.glb"></a-asset-item>
+    </a-assets>
+
+    <!-- Ambient & Directional Lights to make the chicken look vibrant -->
+    <a-light type="ambient" color="#ffffff" intensity="0.8"></a-light>
+    <a-light type="directional" position="0 2 2" intensity="0.6" castShadow="false"></a-light>
+
+    <!-- Camera defined with orthographic look tracking off since MindAR handles projection -->
+    <a-camera id="ar-camera" position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- MindAR tracking target. targetIndex: 0 maps to our targets.mind -->
+    <a-entity mindar-image-target="targetIndex: 0">
+      <!-- 
+        The 3D model overlays the target position. 
+        It has scale 0.5 0.5 0.5, sits centered, and animation-mixer is attached 
+      -->
+      <a-gltf-model 
+        id="chicken-model" 
+        rotation="0 0 0" 
+        position="0 0 0" 
+        scale="1 1 1" 
+        src="#chickenModel" 
+        animation-mixer>
+      </a-gltf-model>
+    </a-entity>
+  </a-scene>
+
+</body>
+</html>
