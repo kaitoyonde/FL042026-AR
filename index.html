@@ -1,143 +1,569 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#120e0c">
-  <title>Cute Chicken AR Tracker</title>
-  <meta name="description" content="A premium WebAR app that tracks the drawing sheet and brings a 3D animated chicken to life on top of it.">
-  
-  <!-- CSS Stylesheet -->
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>AR App</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif}
 
-  <!-- A-Frame and MindAR Libraries -->
-  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
-  
-  <!-- A-Frame Extras for GLTF Animations -->
-  <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v7.0.0/dist/aframe-extras.min.js"></script>
+#phase1{width:100%;height:100%;position:relative;background:#111}
+#p1-video{width:100%;height:100%}
+#p1-overlay{position:absolute;top:0;left:0;width:100%;height:100%}
+#p1-status{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.7);padding:8px 20px;border-radius:20px;font-size:14px;pointer-events:none;text-align:center;min-width:200px;z-index:6}
 
-  <!-- Main Application Logic (Deffered to ensure DOM is ready) -->
-  <script src="app.js" defer></script>
+.btn{position:absolute;left:50%;transform:translateX(-50%);border:none;border-radius:30px;cursor:pointer;font-size:16px;font-weight:600;transition:opacity .3s;z-index:10}
+.btn-start{bottom:20px;background:#00c853;color:#fff;padding:14px 60px}
+.btn-start:disabled{opacity:.4;cursor:default}
+.btn-ar{bottom:20px;background:#2979ff;color:#fff;padding:14px 50px}
+.btn-ar.hidden{display:none}
+.btn-restart{position:absolute;top:10px;left:10px;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.4);color:#fff;font-size:14px;cursor:pointer;z-index:20;display:none;line-height:30px;text-align:center}
+.btn-restart.show{display:block}
+.btn-rescan{bottom:80px;background:#ff6d00;color:#fff;padding:8px 24px;font-size:13px;border-radius:20px}
+.btn-rescan.hidden{display:none}
+
+#p2-container{width:100%;height:100%;position:relative;display:none}
+#p2-container.active{display:block}
+#p2-container canvas{display:block;width:100%;height:100%;z-index:1;position:relative}
+
+#p2-info{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:rgba(255,255,255,.6);font-size:14px;pointer-events:none;z-index:5;text-align:center;background:rgba(0,0,0,.5);padding:12px 24px;border-radius:8px}
+#p2-info.hidden{display:none}
+
+#uv-overlay{position:fixed;bottom:10px;left:10px;z-index:50;background:rgba(0,0,0,.75);border-radius:8px;padding:8px}
+#uv-overlay.hidden{display:none}
+#uv-stack{position:relative;width:180px;height:127px}
+#uv-stack canvas{position:absolute;top:0;left:0;width:100%;height:100%;border-radius:4px;border:1px solid #444}
+#uv-stack #uv-bg{z-index:0}
+#uv-stack #uv-chicken{z-index:1;background:transparent;border:none}
+#uv-stack #uv-duck{z-index:2;background:transparent;border:none}
+.uv-panel{display:flex;flex-direction:column;align-items:center;gap:3px}
+.uv-label{color:#aaa;font-size:10px;text-align:center;font-family:monospace}
+
+.corner-dot{position:absolute;width:8px;height:8px;background:#00ff88;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:5}
+</style>
 </head>
 <body>
 
-  <!-- Loading screen overlay (shown while A-Frame loading assets) -->
-  <div id="loading-screen" class="loading-screen">
-    <div class="loading-spinner">
-      <div class="loading-spinner-ring"></div>
-      <div class="loading-egg">🥚</div>
-    </div>
-    <div id="loading-text-el" class="loading-text">Loading Assets...</div>
-    <div class="loading-progress">
-      <div id="loading-bar" class="loading-bar"></div>
+<div id="phase1">
+  <video id="p1-video" autoplay playsinline muted></video>
+  <canvas id="p1-overlay"></canvas>
+  <div id="p1-status">Press START to scan QR</div>
+  <button class="btn btn-start" id="btn-start">START</button>
+  <button class="btn btn-ar hidden" id="btn-ar">GO TO AR</button>
+  <button class="btn btn-rescan hidden" id="btn-rescan">RESCAN</button>
+  <div id="corner-dots">
+    <div class="corner-dot" id="dot0" style="display:none"></div>
+    <div class="corner-dot" id="dot1" style="display:none"></div>
+    <div class="corner-dot" id="dot2" style="display:none"></div>
+    <div class="corner-dot" id="dot3" style="display:none"></div>
+  </div>
+</div>
+
+<div id="p2-container">
+  <div id="p2-info" class="hidden">Point camera at Hiro marker</div>
+  <button class="btn-restart" id="btn-restart">&#8592;</button>
+  <div id="uv-overlay" class="hidden">
+    <div id="uv-stack">
+      <canvas id="uv-bg" width="180" height="127"></canvas>
+      <canvas id="uv-chicken" width="180" height="127"></canvas>
+      <canvas id="uv-duck" width="180" height="127"></canvas>
     </div>
   </div>
+</div>
 
-  <!-- Welcome Landing Screen (explaining camera permission and scanning targets) -->
-  <div id="welcome-screen" class="screen">
-    <div class="welcome-header">
-      <h1 class="welcome-logo"><span>🐣</span> CHICKY AR</h1>
-      <p class="welcome-tagline">Bring your drawings to life!</p>
-    </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 
-    <div class="welcome-preview-card">
-      <img src="target/original.png" alt="Drawing Sheet target" class="sheet-thumbnail">
-      <p class="preview-desc">Point your camera at the drawing sheet to view the animated 3D chicken in AR.</p>
-    </div>
+<script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.6/three.js/build/ar-threex.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 
-    <button id="start-btn" class="btn-primary interactive">
-      <span>🚀</span> Start AR Scanner
-    </button>
-  </div>
+<script>
+var STATE = { IDLE:0, SCANNING:1, CAPTURED:2, AR:3 };
+var state = STATE.IDLE;
+var mediaStream = null;
+var capturedTexture = null;
+var qrDetectedStrength = 0;
+var QR_STRENGTH_THRESHOLD = 15;
+var animFrameId = null;
 
-  <!-- HUD Interface UI Overlays (visible during camera scanning/tracking) -->
-  <div class="app-overlay">
-    
-    <!-- Top HUD Bar -->
-    <header id="hud-header" class="hud-header">
-      <div class="hud-status-badge">
-        <div id="status-dot" class="status-dot"></div>
-        <span id="status-text">SCANNING</span>
-      </div>
-      <div style="display: flex; gap: 8px;">
-        <button id="lock-btn" class="hud-btn interactive" title="Lock in Room" disabled>🔒</button>
-        <button id="help-btn" class="hud-btn interactive" title="Help">❓</button>
-      </div>
-    </header>
+function $(id) { return document.getElementById(id); }
+var video   = $('p1-video');
+var overlay = $('p1-overlay');
+var status  = $('p1-status');
+var btnStart= $('btn-start');
+var btnAr   = $('btn-ar');
+var btnRescan = $('btn-rescan');
+var btnRestart = $('btn-restart');
+var p2c     = $('p2-container');
+var p2info  = $('p2-info');
+var dots    = [$('dot0'),$('dot1'),$('dot2'),$('dot3')];
 
-    <!-- Center Scanning Target Guides -->
-    <div id="scanning-container" class="scanning-container">
-      <div class="scanning-reticle">
-        <div class="scanning-corner-top-left"></div>
-        <div class="scanning-corner-top-right"></div>
-        <div class="scanning-corner-bottom-left"></div>
-        <div class="scanning-corner-bottom-right"></div>
-        <div class="scanning-line"></div>
-      </div>
-    </div>
+function computeHomography(src, dst) {
+  function buildRow(p, q) {
+    return [-p.x, -p.y, -1, 0, 0, 0, p.x*q.x, p.y*q.x, q.x,
+             0, 0, 0, -p.x, -p.y, -1, p.x*q.y, p.y*q.y, q.y];
+  }
+  var A = [];
+  for (var i = 0; i < 4; i++) A.push(buildRow(src[i], dst[i]));
+  var M = [];
+  var b = [];
+  for (var i = 0; i < 4; i++) {
+    M[i*2] = []; M[i*2+1] = [];
+    for (var j = 0; j < 8; j++) M[i*2][j] = A[i][j];
+    for (var j = 0; j < 8; j++) M[i*2+1][j] = A[i][9+j];
+    b.push(-A[i][8]);
+    b.push(-A[i][17]);
+  }
+  for (var col = 0; col < 8; col++) {
+    var maxRow = col;
+    for (var row = col+1; row < 8; row++)
+      if (Math.abs(M[row][col]) > Math.abs(M[maxRow][col])) maxRow = row;
+    var tmpM = M[col]; M[col] = M[maxRow]; M[maxRow] = tmpM;
+    var tmpB = b[col]; b[col] = b[maxRow]; b[maxRow] = tmpB;
+    var piv = M[col][col];
+    if (Math.abs(piv) < 1e-12) continue;
+    for (var row = col+1; row < 8; row++) {
+      var factor = M[row][col] / piv;
+      for (var j = col; j < 8; j++) M[row][j] -= factor * M[col][j];
+      b[row] -= factor * b[col];
+    }
+  }
+  var h = [0,0,0,0,0,0,0,0];
+  for (var i = 7; i >= 0; i--) {
+    var sum = b[i];
+    for (var j = i+1; j < 8; j++) sum -= M[i][j] * h[j];
+    h[i] = sum / M[i][i];
+  }
+  h.push(1);
+  return [[h[0],h[1],h[2]],[h[3],h[4],h[5]],[h[6],h[7],h[8]]];
+}
 
-    <!-- Bottom Controls Panel Overlay (Simplified Status Footer) -->
-    <footer id="hud-footer" class="hud-footer" style="display: flex; justify-content: center;">
-      <div class="control-panel interactive" style="align-items: center; justify-content: center; padding: 12px 24px; max-width: 280px; border-radius: 50px; flex-direction: row; gap: 8px;">
-        <div class="model-info-block">
-          <div class="model-icon">🐣</div>
-          <div class="model-details">
-            <span class="model-name">Little Chicken</span>
-            <span id="chicken-status" class="model-status-text">Ready</span>
-          </div>
-        </div>
-      </div>
-    </footer>
-  </div>
+function invertHomography(H) {
+  var a=H[0][0],b=H[0][1],c=H[0][2],d=H[1][0],e=H[1][1],f=H[1][2],g=H[2][0],h=H[2][1],i=H[2][2];
+  var det = a*(e*i-f*h) - b*(d*i-f*g) + c*(d*h-e*g);
+  if (Math.abs(det) < 1e-12) return null;
+  var inv = 1/det;
+  return [[(e*i-f*h)*inv,(c*h-b*i)*inv,(b*f-c*e)*inv],[(f*g-d*i)*inv,(a*i-c*g)*inv,(c*d-a*f)*inv],[(d*h-e*g)*inv,(b*g-a*h)*inv,(a*e-b*d)*inv]];
+}
 
-  <!-- Target Help Modal showing full drawing_sheet.png in case the user needs reference -->
-  <div id="help-modal" class="modal">
-    <div class="modal-content interactive">
-      <h3 class="modal-title">AR Scanning Target</h3>
-      <img src="target/original.png" alt="AR target helper" class="modal-image">
-      <p class="modal-text">Point your camera at this image to bring the chicken to life. Keep the paper flat and well-lit.</p>
-      <button id="close-help-btn" class="btn-secondary">Got It!</button>
-    </div>
-  </div>
+function applyHomography(srcData, sw, sh, dstW, dstH, H) {
+  var invH = invertHomography(H);
+  if (!invH) return null;
+  var dstData = new ImageData(dstW, dstH);
+  for (var y = 0; y < dstH; y++) {
+    for (var x = 0; x < dstW; x++) {
+      var w = invH[2][0]*x + invH[2][1]*y + invH[2][2];
+      if (Math.abs(w) < 1e-12) continue;
+      var sx = (invH[0][0]*x + invH[0][1]*y + invH[0][2]) / w;
+      var sy = (invH[1][0]*x + invH[1][1]*y + invH[1][2]) / w;
+      if (sx < 0 || sx >= sw-1 || sy < 0 || sy >= sh-1) continue;
+      var ix = Math.floor(sx), iy = Math.floor(sy);
+      var fx = sx-ix, fy = sy-iy;
+      var idx = (iy*sw+ix)*4;
+      for (var c = 0; c < 4; c++) {
+        var p00 = srcData.data[idx+c];
+        var p10 = srcData.data[idx+4+c];
+        var p01 = srcData.data[idx+sw*4+c];
+        var p11 = srcData.data[idx+sw*4+4+c];
+        var v = p00*(1-fx)*(1-fy) + p10*fx*(1-fy) + p01*(1-fx)*fy + p11*fx*fy;
+        dstData.data[(y*dstW+x)*4+c] = v;
+      }
+    }
+  }
+  return dstData;
+}
 
-  <!-- A-Frame VR Scene with MindAR Integration -->
-  <!-- We disable autoStart to avoid asking for camera permission until they press 'Start AR' -->
-  <a-scene 
-    mindar-image="imageTargetSrc: target/original.mind; autoStart: false; filterMinCF: 0.0001; filterBeta: 0.001;" 
-    color-space="sRGB" 
-    renderer="colorManagement: true, physicallyCorrectLights: true" 
-    vr-mode-ui="enabled: false" 
-    device-orientation-permission-ui="enabled: false">
-    
-    <a-assets>
-      <!-- GLB 3D Chicken Asset Declared -->
-      <a-asset-item id="chickenModel" src="models/chicken.glb"></a-asset-item>
-    </a-assets>
+function warpA4(srcCanvas, qrCorners) {
+  var sw = srcCanvas.width, sh = srcCanvas.height;
+  var ctx = srcCanvas.getContext('2d');
+  var srcData = ctx.getImageData(0, 0, sw, sh);
+  var src = qrCorners.map(function(p) { return {x:p.x, y:p.y}; });
+  // A4 landscape: 297x210mm. QR at (3,3)mm, 60x60mm
+  var outW = Math.round(512 * 297 / 210);
+  var outH = 512;
+  var sx = outW / 297, sy = outH / 210;
+  var dst = [
+    {x:3*sx, y:3*sy},
+    {x:63*sx, y:3*sy},
+    {x:63*sx, y:63*sy},
+    {x:3*sx, y:63*sy}
+  ];
+  var H = computeHomography(src, dst);
+  var warped = applyHomography(srcData, sw, sh, outW, outH, H);
+  if (!warped) return null;
+  var outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  outCanvas.getContext('2d').putImageData(warped, 0, 0);
+  return outCanvas;
+}
 
-    <!-- Ambient & Directional Lights to make the chicken look vibrant -->
-    <a-light type="ambient" color="#ffffff" intensity="0.8"></a-light>
-    <a-light type="directional" position="0 2 2" intensity="0.6" castShadow="false"></a-light>
+function drawUVMap(canvasId, scene, transparent, offX, offY) {
+  offX = offX || 0; offY = offY || 0;
+  var canvas = $(canvasId);
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var w = canvas.width, h = canvas.height;
+  if (!transparent) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(0, 0, w, h);
+  }
+  var drawn = false;
+  scene.traverse(function(child) {
+    if (!child.isMesh || !child.geometry) return;
+    var uv = child.geometry.attributes.uv;
+    if (!uv) return;
+    var idx = child.geometry.index;
+    ctx.strokeStyle = '#00ff88';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    if (idx) {
+      for (var i = 0; i < idx.count; i += 3) {
+        for (var j = 0; j < 3; j++) {
+          var a = idx.getX(i + j), b = idx.getX(i + (j + 1) % 3);
+          ctx.moveTo((uv.getX(a) + offX) * w, (uv.getY(a) + offY) * h);
+          ctx.lineTo((uv.getX(b) + offX) * w, (uv.getY(b) + offY) * h);
+        }
+      }
+    } else {
+      for (var i = 0; i < uv.count; i += 3) {
+        for (var j = 0; j < 3; j++) {
+          var a = i + j, b = i + (j + 1) % 3;
+          ctx.moveTo((uv.getX(a) + offX) * w, (uv.getY(a) + offY) * h);
+          ctx.lineTo((uv.getX(b) + offX) * w, (uv.getY(b) + offY) * h);
+        }
+      }
+    }
+    ctx.stroke();
+    drawn = true;
+  });
+  if (!drawn && !transparent) {
+    ctx.fillStyle = '#555';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('no UV', w/2, h/2);
+  }
+}
 
-    <!-- Camera defined with orthographic look tracking off since MindAR handles projection -->
-    <a-camera id="ar-camera" position="0 0 0" look-controls="enabled: false"></a-camera>
+function scanLoop() {
+  if (state !== STATE.SCANNING) return;
+  if (video.readyState < 2) { animFrameId = requestAnimationFrame(scanLoop); return; }
+  var vw = video.videoWidth, vh = video.videoHeight;
+  overlay.width = vw; overlay.height = vh;
+  var ctx = overlay.getContext('2d');
+  ctx.drawImage(video, 0, 0, vw, vh);
+  var frame = ctx.getImageData(0, 0, vw, vh);
+  var code = jsQR(frame.data, vw, vh);
+  overlay.style.width = '100%';
+  overlay.style.height = '100%';
+  ctx.clearRect(0, 0, vw, vh);
+  if (code) {
+    ctx.strokeStyle = '#00ff88';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(code.location.topLeftCorner.x, code.location.topLeftCorner.y);
+    ctx.lineTo(code.location.topRightCorner.x, code.location.topRightCorner.y);
+    ctx.lineTo(code.location.bottomRightCorner.x, code.location.bottomRightCorner.y);
+    ctx.lineTo(code.location.bottomLeftCorner.x, code.location.bottomLeftCorner.y);
+    ctx.closePath();
+    ctx.stroke();
+    var corners = [code.location.topLeftCorner, code.location.topRightCorner, code.location.bottomRightCorner, code.location.bottomLeftCorner];
+    // draw A4 boundary
+    var a4src = corners.map(function(p) { return {x:p.x, y:p.y}; });
+    var a4W = Math.round(512 * 297 / 210), a4H = 512;
+    var a4sx = a4W / 297, a4sy = a4H / 210;
+    var a4dst = [{x:3*a4sx,y:3*a4sy},{x:63*a4sx,y:3*a4sy},{x:63*a4sx,y:63*a4sy},{x:3*a4sx,y:63*a4sy}];
+    var H = computeHomography(a4src, a4dst);
+    var invH = invertHomography(H);
+    if (invH) {
+      ctx.strokeStyle = '#4488ff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      var a4corners = [{x:0,y:0},{x:a4W,y:0},{x:a4W,y:a4H},{x:0,y:a4H}];
+      for (var k = 0; k < 4; k++) {
+        var w = invH[2][0]*a4corners[k].x + invH[2][1]*a4corners[k].y + invH[2][2];
+        var px = (invH[0][0]*a4corners[k].x + invH[0][1]*a4corners[k].y + invH[0][2]) / w;
+        var py = (invH[1][0]*a4corners[k].x + invH[1][1]*a4corners[k].y + invH[1][2]) / w;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    var rect = overlay.getBoundingClientRect();
+    var sx = rect.width / vw, sy = rect.height / vh;
+    corners.forEach(function(p,i) {
+      dots[i].style.display = 'block';
+      dots[i].style.left = (p.x * sx) + 'px';
+      dots[i].style.top = (p.y * sy) + 'px';
+    });
+    qrDetectedStrength = Math.min(qrDetectedStrength + 1, 100);
+    if (qrDetectedStrength >= QR_STRENGTH_THRESHOLD && state === STATE.SCANNING) {
+      captureTexture(code);
+      return;
+    }
+    status.textContent = 'Hold steady... ' + qrDetectedStrength + '/' + QR_STRENGTH_THRESHOLD;
+  } else {
+    qrDetectedStrength = Math.max(qrDetectedStrength - 3, 0);
+    if (qrDetectedStrength === 0) {
+      dots.forEach(function(d) { d.style.display = 'none'; });
+    }
+    status.textContent = qrDetectedStrength > 0 ? 'Hold steady...' : 'Scanning for QR code...';
+  }
+  animFrameId = requestAnimationFrame(scanLoop);
+}
 
-    <!-- MindAR tracking target. targetIndex: 0 maps to our targets.mind -->
-    <a-entity mindar-image-target="targetIndex: 0">
-      <!-- 
-        The 3D model overlays the target position. 
-        It has scale 0.5 0.5 0.5, sits centered, and animation-mixer is attached 
-      -->
-      <a-gltf-model 
-        id="chicken-model" 
-        rotation="0 0 0" 
-        position="0 0 0" 
-        scale="1 1 1" 
-        src="#chickenModel" 
-        animation-mixer>
-      </a-gltf-model>
-    </a-entity>
-  </a-scene>
+function captureTexture(code) {
+  var vw = video.videoWidth, vh = video.videoHeight;
+  var snap = document.createElement('canvas');
+  snap.width = vw; snap.height = vh;
+  snap.getContext('2d').drawImage(video, 0, 0);
+  var corners = [code.location.topLeftCorner, code.location.topRightCorner, code.location.bottomRightCorner, code.location.bottomLeftCorner];
+  var warped = warpA4(snap, corners);
+  if (!warped) {
+    status.textContent = 'Warp failed, try again';
+    qrDetectedStrength = 0;
+    animFrameId = requestAnimationFrame(scanLoop);
+    return;
+  }
+  capturedTexture = warped;
+  state = STATE.CAPTURED;
+  dots.forEach(function(d) { d.style.display = 'none'; });
+  status.textContent = 'Texture captured!';
+  btnAr.classList.remove('hidden');
+  btnRescan.classList.remove('hidden');
+  btnStart.disabled = true;
+  cancelAnimationFrame(animFrameId);
+}
 
+var arInitialized = false;
+function startPhase2() {
+  state = STATE.AR;
+  if (mediaStream) mediaStream.getTracks().forEach(function(t) { t.stop(); });
+  $('phase1').style.display = 'none';
+  p2c.classList.add('active');
+  p2info.classList.remove('hidden');
+  btnRestart.classList.add('show');
+  var uvOverlay = $('uv-overlay');
+  uvOverlay.classList.remove('hidden');
+  if (capturedTexture) {
+    var c = $('uv-bg');
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#222';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(capturedTexture, 0, 0, c.width, c.height);
+  }
+  if (arInitialized) return;
+  arInitialized = true;
+
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setClearColor(new THREE.Color('lightgrey'), 0);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.domElement.style.position = 'absolute';
+  renderer.domElement.style.top = '0';
+  renderer.domElement.style.left = '0';
+  renderer.domElement.style.zIndex = '1';
+  p2c.appendChild(renderer.domElement);
+
+  var onRenderFcts = [];
+  var scene = new THREE.Scene();
+  var camera = new THREE.Camera();
+  scene.add(camera);
+
+  var ambient = new THREE.AmbientLight(0xffffff, 0.5);
+  scene.add(ambient);
+  var dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  dirLight.position.set(1, 3, 2);
+  scene.add(dirLight);
+  var dirLight2 = new THREE.DirectionalLight(0xffffff, 0.4);
+  dirLight2.position.set(-1, -1, -2);
+  scene.add(dirLight2);
+
+  var arSource = new THREEx.ArToolkitSource({ sourceType: 'webcam' });
+  arSource.init(function() {
+    arSource.domElement.style.position = 'absolute';
+    arSource.domElement.style.top = '0';
+    arSource.domElement.style.left = '0';
+    arSource.domElement.style.width = '100%';
+    arSource.domElement.style.height = '100%';
+    arSource.domElement.style.objectFit = 'cover';
+    arSource.domElement.style.zIndex = '0';
+    p2c.insertBefore(arSource.domElement, p2c.firstChild);
+    setTimeout(onResize, 100);
+  });
+  window.addEventListener('resize', onResize);
+
+  var arContext = new THREEx.ArToolkitContext({
+    cameraParametersUrl: 'target/camera_para.dat',
+    detectionMode: 'mono',
+  });
+  arContext.init(function() {
+    camera.projectionMatrix.copy(arContext.getProjectionMatrix());
+    p2info.classList.add('hidden');
+  });
+
+  onRenderFcts.push(function() {
+    if (arSource.ready === false) return;
+    arContext.update(arSource.domElement);
+    markerRoot.visible = true;
+  });
+
+  var markerRoot = new THREE.Group();
+  scene.add(markerRoot);
+  var markerControls = new THREEx.ArMarkerControls(arContext, markerRoot, {
+    type: 'pattern',
+    patternUrl: 'target/hiro.patt',
+  });
+
+  var mixers = [];
+  function replaceModelTexture(obj, tex) {
+    if (obj.isMesh) {
+      var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (var i = 0; i < mats.length; i++) {
+        var m = mats[i];
+        if (m.map) { m.map = tex; m.needsUpdate = true; }
+      }
+    }
+    if (obj.children) {
+      for (var j = 0; j < obj.children.length; j++)
+        replaceModelTexture(obj.children[j], tex);
+    }
+  }
+
+  var modelsLoaded = false;
+  function loadModels() {
+    if (modelsLoaded) return;
+    modelsLoaded = true;
+    console.log('loading GLBs');
+    var loader = new THREE.GLTFLoader();
+    var cb = '?v=' + Date.now();
+    loader.load('models/chicken.glb' + cb, function(gltf) {
+      console.log('chicken OK');
+      gltf.scene.position.set(-0.8, 0, 0);
+      gltf.scene.scale.set(0.5, 0.5, 0.5);
+      if (capturedTexture) {
+        var tex = new THREE.CanvasTexture(capturedTexture);
+        tex.flipY = false;
+        replaceModelTexture(gltf.scene, tex);
+      }
+      markerRoot.add(gltf.scene);
+      drawUVMap('uv-chicken', gltf.scene, true);
+      if (gltf.animations && gltf.animations.length) {
+        var mixer = new THREE.AnimationMixer(gltf.scene);
+        mixer.clipAction(gltf.animations[0]).play();
+        mixers.push(mixer);
+      }
+    }, undefined, function(err) { console.error('chicken error', err); });
+    loader.load('models/duck.glb' + cb, function(gltf) {
+      console.log('duck OK');
+      gltf.scene.position.set(0.8, 0, 0);
+      gltf.scene.scale.set(0.5, 0.5, 0.5);
+      if (capturedTexture) {
+        var tex = new THREE.CanvasTexture(capturedTexture);
+        tex.flipY = false;
+        replaceModelTexture(gltf.scene, tex);
+      }
+      markerRoot.add(gltf.scene);
+      drawUVMap('uv-duck', gltf.scene, true);
+      if (gltf.animations && gltf.animations.length) {
+        var mixer = new THREE.AnimationMixer(gltf.scene);
+        mixer.clipAction(gltf.animations[0]).play();
+        mixers.push(mixer);
+      }
+    }, undefined, function(err) { console.error('duck error', err); });
+    loader.load('models/logo_1.glb' + cb, function(gltf) {
+      console.log('logo_1 OK');
+      gltf.scene.position.set(-0.35, 0.6, -1.0);
+      gltf.scene.scale.set(1.5, 1.5, 1.5);
+      markerRoot.add(gltf.scene);
+      if (gltf.animations && gltf.animations.length) {
+        var mixer = new THREE.AnimationMixer(gltf.scene);
+        mixer.clipAction(gltf.animations[0]).play();
+        mixers.push(mixer);
+      }
+    }, undefined, function(err) { console.error('logo_1 error', err); });
+    loader.load('models/logo_2.glb' + cb, function(gltf) {
+      console.log('logo_2 OK');
+      gltf.scene.position.set(0.8, 0.85, -1.0);
+      gltf.scene.scale.set(0.75, 0.75, 0.75);
+      markerRoot.add(gltf.scene);
+      if (gltf.animations && gltf.animations.length) {
+        var mixer = new THREE.AnimationMixer(gltf.scene);
+        mixer.clipAction(gltf.animations[0]).play();
+        mixers.push(mixer);
+      }
+    }, undefined, function(err) { console.error('logo_2 error', err); });
+  }
+  markerRoot.addEventListener('markerFound', function() {
+    p2info.classList.add('hidden');
+    loadModels();
+  });
+  markerRoot.addEventListener('markerLost', function() {
+    p2info.classList.remove('hidden');
+  });
+  loadModels();
+
+  function onResize() {
+    arSource.onResizeElement();
+    arSource.copyElementSizeTo(renderer.domElement);
+  }
+
+  onRenderFcts.push(function() {
+    var dt = 1/60;
+    for (var i = 0; i < mixers.length; i++) mixers[i].update(dt);
+  });
+  onRenderFcts.push(function() {
+    renderer.render(scene, camera);
+  });
+
+  requestAnimationFrame(function animate() {
+    requestAnimationFrame(animate);
+    onRenderFcts.forEach(function(f) { f(); });
+  });
+}
+
+async function startPhase1() {
+  if (state !== STATE.IDLE) return;
+  state = STATE.SCANNING;
+  btnStart.disabled = true;
+  btnStart.textContent = 'SCANNING...';
+  status.textContent = 'Starting camera...';
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: {ideal:1280}, height: {ideal:720} }
+    });
+    video.srcObject = mediaStream;
+    await video.play();
+    status.textContent = 'Scanning for QR code...';
+    scanLoop();
+  } catch (err) {
+    status.textContent = 'Camera error: ' + err.message;
+    btnStart.disabled = false;
+    btnStart.textContent = 'START';
+    state = STATE.IDLE;
+  }
+}
+
+function restartToPhase1() {
+  location.reload();
+}
+
+btnStart.addEventListener('click', startPhase1);
+btnAr.addEventListener('click', startPhase2);
+btnRescan.addEventListener('click', function() {
+  state = STATE.SCANNING;
+  qrDetectedStrength = 0;
+  capturedTexture = null;
+  btnRescan.classList.add('hidden');
+  btnAr.classList.add('hidden');
+  status.textContent = 'Scanning for QR code...';
+  scanLoop();
+});
+btnRestart.addEventListener('click', restartToPhase1);
+console.log('AR App ready.');
+</script>
 </body>
 </html>

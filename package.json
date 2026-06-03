@@ -1,0 +1,11 @@
+{
+  "name": "fl042026-ar",
+  "version": "1.0.0",
+  "description": "Barebones AR app - Phase 1 QR capture / Phase 2 Hiro AR",
+  "scripts": {
+    "start": "npx http-server . -p 8000 -c-1 --cors"
+  },
+  "devDependencies": {
+    "http-server": "^14.1.1"
+  }
+}
